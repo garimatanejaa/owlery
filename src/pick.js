@@ -1,4 +1,4 @@
-import { MAX_AGE_MS, MAX_STORIES, MIN_PER_SOURCE, ROTATE_MS } from './config.js';
+import { MAX_AGE_MS, MAX_STORIES, MIN_PER_SOURCE } from './config.js';
 
 const byImportance = (a, b) => b.rank - a.rank || b.publishedAt - a.publishedAt;
 
@@ -26,10 +26,13 @@ export function topStories(stories, now) {
     .map((s) => withCoverage(s, repeats));
 }
 
-/** Decides what is on screen. New stories go first; after that, the one seen longest ago. */
-export function pick(top, shown, now) {
+/**
+ * Decides what is on screen. The current story stays for `holdFor(story)`, then the next one
+ * comes up: new stories first, and after that the one seen longest ago.
+ */
+export function pick(top, shown, now, holdFor) {
   const current = top.find((s) => s.id === shown.id);
-  if (current && now - shown.since < ROTATE_MS) return { story: current, shown };
+  if (current && now - shown.since < holdFor(current)) return { story: current, shown };
   const seen = shown.seen ?? {};
   const story = [...top].sort((a, b) => (seen[a.id] ?? 0) - (seen[b.id] ?? 0))[0];
   if (!story) return { story: null, shown };

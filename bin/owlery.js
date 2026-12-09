@@ -87,12 +87,13 @@ const commands = {
   line() {
     const input = readInput();
     printPreviousStatusLine(input);
-    const view = { columns: Number(process.env.COLUMNS) || 80, working: isWorking(sessionOf(input)) };
-    console.log(render.claudeLines(currentHeadline(SCRIPT), view).join('\n'));
+    const working = isWorking(sessionOf(input));
+    const columns = Number(process.env.COLUMNS) || 80;
+    console.log(render.claudeLines(currentHeadline(SCRIPT, { working }), { columns, working }).join('\n'));
   },
   busy: () => setWorking(sessionOf(readInput()), true),
   idle: () => setWorking(sessionOf(readInput()), false),
-  'codex-footer': () => serve(() => currentHeadline(SCRIPT)),
+  'codex-footer': () => serve((state) => currentHeadline(SCRIPT, state)),
   refresh: () => runRefresh(argument === '--quiet'),
   more() {
     const stories = today();

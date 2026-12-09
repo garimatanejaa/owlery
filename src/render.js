@@ -1,4 +1,4 @@
-import { TICKER_MS, TICKER_WIDTH } from './config.js';
+import { LINE_MS, LINE_WIDTH } from './config.js';
 import { fit, width, wrap } from './text.js';
 
 const DIM = '\x1b[2m';
@@ -6,6 +6,9 @@ const RESET = '\x1b[0m';
 const href = (story) => new URL(story.url).href;
 const hasMore = (story) => story.gist && story.gist !== story.line;
 const link = (url, text) => `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`;
+
+/** The story as lines of a comfortable length. Empty if the headline already says it all. */
+export const storyLines = (story) => (hasMore(story) ? wrap(story.gist, LINE_WIDTH, Infinity) : []);
 
 /** "NDTV", "NDTV, BBC" or "NDTV, BBC +2" */
 function credit({ coverage }) {
@@ -24,17 +27,19 @@ export function claudeLines({ story, message }, { columns, working }) {
 }
 
 /** For Codex: the same thing as the UI tree it draws its footer from. */
-export function codexRows({ story, message }, { working, now = Date.now() }) {
+export function codexRows({ story, since, message }, { working, now = Date.now() }) {
   if (!story) return [{ type: 'text', children: [`🦉 ${message}`] }];
   const dim = (children) => ({ type: 'text', props: { color: 'status-metadata' }, children });
   const headline = {
     type: 'text',
     children: ['🦉 ', { type: 'link', props: { href: href(story) }, children: [story.line] }, dim([` · ${credit(story)}`])],
   };
-  if (!working || !hasMore(story)) return [headline];
+  const lines = storyLines(story);
+  if (!working || !lines.length) return [headline];
   // Codex allows three footer lines in all, so the story plays one line at a time.
-  const parts = wrap(story.gist, TICKER_WIDTH, Infinity);
-  return [headline, dim([parts[Math.floor(now / TICKER_MS) % parts.length]])];
+  // Its first line stays up twice as long, to leave time for the headline.
+  const turn = Math.floor((now - since) / LINE_MS) - 1;
+  return [headline, dim([lines[Math.min(Math.max(turn, 0), lines.length - 1)]])];
 }
 
 export function more(story) {

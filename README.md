@@ -6,7 +6,7 @@ When it's your turn, you see one headline and who reported it:
 
     🦉 Pune Metro fares go up by ₹5 from January 1 · NDTV, Inshorts
 
-While the agent works, you also see the story:
+While the agent works, the stories play one after another, like a news ticker. Each one stays up long enough to read, then the next comes in:
 
     🦉 Pune Metro fares go up by ₹5 from January 1 · NDTV, Inshorts
     Every ticket will cost ₹5 more from January 1, the operator says.
@@ -33,7 +33,7 @@ The first time, it asks what you want to read about. Then it sets up whichever o
 
 ## Use it
 
-- **Glance.** The headline changes every 3 minutes and is the same in every open window.
+- **Glance.** While the agent works, a new story comes up every 15 to 30 seconds. When it's your turn, one headline stays put for 3 minutes. Every open window shows the same one.
 - **Read more.** Type `!owlery more` in Claude Code, or run `owlery more` in any terminal. It shows the story, and a link to every site that reported it.
 - **See the day.** `owlery list` shows today's short list, at most 15 stories.
 - **Change your topics.** Run `owlery topics` whenever you like.
@@ -87,7 +87,7 @@ Summaries are written by AI and can be wrong. Open the original before you rely 
 
 | | Claude Code | Codex |
 | --- | --- | --- |
-| Story while working | Two lines at once | One line at a time, changing every 7 seconds, because Codex allows three footer lines in all |
+| Story while working | Two lines at once | One line at a time, because Codex allows three footer lines in all |
 | Your existing status line | Kept, with the news under it | The common built-in items are drawn back. If another add-on draws your footer, owlery leaves it alone |
 | How it's connected | Status line, plus hooks that say when a task starts and ends | A small local MCP server. This is an experimental Codex feature, so an update could change it |
 

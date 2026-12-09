@@ -20,7 +20,7 @@ const attempt = (fn) => {
 
 export function footer(state, headline) {
   const working = BUSY.has(state.thread?.agent?.state);
-  const rows = [attempt(() => usualFooter(state)), ...(attempt(() => codexRows(headline(), { working })) ?? [])].filter(Boolean);
+  const rows = [attempt(() => usualFooter(state)), ...(attempt(() => codexRows(headline({ working }), { working })) ?? [])].filter(Boolean);
   return rows.length ? { type: 'col', props: { gap: 0 }, children: rows } : null;
 }
 

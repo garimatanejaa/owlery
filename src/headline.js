@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
-import { REFRESH_MS } from './config.js';
+import { LINE_MS, REFRESH_MS, REST_MS } from './config.js';
 import { pick, topStories } from './pick.js';
+import { storyLines } from './render.js';
 import { activeSources } from './sources/registry.js';
 import { read, write } from './store.js';
 import { chosenTopics, matches } from './topics.js';
@@ -17,16 +18,22 @@ export function recentStories() {
 export const today = (now = Date.now()) => topStories(recentStories(), now);
 export const problems = () => cache().errors ?? {};
 
-/** The headline to show now, shared by every open Claude Code and Codex window. */
-export function currentHeadline(script, now = Date.now()) {
+/** Long enough to read the headline and then its story. */
+const readingTime = (story) => LINE_MS * (1 + storyLines(story).length);
+
+/**
+ * The headline to show now, shared by every open Claude Code and Codex window.
+ * While an agent is working, stories play one after another. Otherwise one stays put.
+ */
+export function currentHeadline(script, { working = false, now = Date.now() } = {}) {
   const { errors, attemptedAt = 0 } = cache();
   if (now - attemptedAt > REFRESH_MS) {
     // Detached, so the screen never waits for the network.
     spawn(process.execPath, [script, 'refresh', '--quiet'], { detached: true, stdio: 'ignore' }).unref();
   }
   const before = read('shown.json', {});
-  const { story, shown } = pick(today(now), before, now);
+  const { story, shown } = pick(today(now), before, now, working ? readingTime : () => REST_MS);
   if (shown !== before) write('shown.json', shown);
-  if (story) return { story };
+  if (story) return { story, since: shown.since };
   return { message: errors ? 'No headlines yet. Run: owlery refresh' : 'Getting the news…' };
 }

@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
-import { ROTATE_MS, TICKER_MS } from '../src/config.js';
+import { LINE_MS, REST_MS } from '../src/config.js';
 import { footer } from '../src/codex-server.js';
 import claude from '../src/hosts/claude.js';
 import { pick, topStories } from '../src/pick.js';
@@ -19,7 +19,7 @@ import { parseReply, summarize } from '../src/summarize.js';
 import { clean, width } from '../src/text.js';
 import { PassThrough } from 'node:stream';
 import { askTopics } from '../src/ask-topics.js';
-import { recentStories } from '../src/headline.js';
+import { currentHeadline, recentStories } from '../src/headline.js';
 import { chosenTopics, hasChosen, parseTopics, saveTopics, TOPICS } from '../src/topics.js';
 import { isWorking, setWorking } from '../src/working.js';
 import { atom, entries, later, now, page, rss, unsafe } from './fixtures.js';
@@ -101,11 +101,21 @@ const story = (id, rank, source = 'Inshorts') => {
   return { id, rank, publishedAt: now, line: id, gist: 'Gist.', topics: ['india'], source, url, coverage: [{ source, url }] };
 };
 
-test('pick: holds a headline, rotates, then loops, with fluff left out', () => {
+test('pick: holds a headline, moves on, then loops, with fluff left out', () => {
   const top = topStories([story('low', 2), story('fluff', 1), story('high', 5)], now);
   let shown = {};
-  const at = (t) => { const r = pick(top, shown, now + t); shown = r.shown; return r.story.id; };
-  assert.deepEqual([at(0), at(ROTATE_MS - 1), at(ROTATE_MS), at(2 * ROTATE_MS)], ['high', 'high', 'low', 'high']);
+  const at = (t) => { const r = pick(top, shown, now + t, () => 10); shown = r.shown; return r.story.id; };
+  assert.deepEqual([at(0), at(9), at(10), at(20)], ['high', 'high', 'low', 'high']);
+});
+
+test('while working, stories play one after another; when it is your turn, one stays put', () => {
+  saveTopics(['india']);
+  const long = { ...story('long', 5), gist: 'Plenty of words in this one. '.repeat(8).trim() }; // three lines
+  write('stories.json', { attemptedAt: now + REST_MS, stories: [long, story('short', 4), { ...story('bare', 3), gist: '' }] });
+  const playing = (working) => (t) => currentHeadline('unused', { working, now: now + t * LINE_MS }).story.id;
+  // Each gets one line's time for the headline, plus one for every line of its story.
+  assert.deepEqual([0, 3, 4, 5, 6, 7].map(playing(true)), ['long', 'long', 'short', 'short', 'bare', 'long']);
+  assert.deepEqual([8, 12, 20].map(playing(false)), ['long', 'long', 'long']);
 });
 
 test('terminal escape codes and hidden characters never reach the screen', () => {
@@ -138,7 +148,7 @@ const codexState = (state) => ({
 });
 
 test('codex: keeps the usual footer, and adds the fuller story only while working', () => {
-  const headline = () => ({ story: { ...story('Hello', 4), gist: 'The gist.' } });
+  const headline = () => ({ story: { ...story('Hello', 4), gist: 'The gist.' }, since: Date.now() });
   const busy = footer(codexState('working'), headline);
   assert.equal(busy.children.length, 3);
   assert.match(JSON.stringify(busy.children[0]), /gpt high.*\/w/);
@@ -148,9 +158,11 @@ test('codex: keeps the usual footer, and adds the fuller story only while workin
 
 test('codex: plays a long story one line at a time, losing no words', () => {
   const s = { ...story('x', 4), gist: 'One two three four five six seven. '.repeat(8).trim() };
-  const at = (i) => codexRows({ story: s }, { working: true, now: i * TICKER_MS })[1].children[0];
-  const parts = [0, 1, 2, 3].map(at);
-  assert.equal(parts.slice(0, parts.indexOf(parts.at(-1)) + 1).join(' ').slice(0, 200), s.gist.slice(0, 200));
+  const since = 12_345; // always starts from the story's first line, whatever the time
+  const at = (i) => codexRows({ story: s, since }, { working: true, now: since + i * LINE_MS })[1].children[0];
+  const parts = [0, 1, 2, 3, 4].map(at);
+  assert.equal(parts[0], parts[1]); // time for the headline too
+  assert.equal(parts.slice(1, 4).join(' ').slice(0, 200), s.gist.slice(0, 200));
   assert.ok(parts.every((p) => width(p) <= 90));
 });
 
