@@ -324,6 +324,7 @@ console.log(${JSON.stringify(answer)});`;
     assert.equal(call.args[call.args.indexOf('--tools') + 1], '');
     assert.equal(call.nested, null);
     assert.match(call.input, /Fibe IPO/);
+    assert.match(call.input, /"published":"\w{3} Dec 09 2026"/); // so it can write a date instead of "today"
   } finally {
     process.env.PATH = PATH;
     if (CLAUDECODE === undefined) delete process.env.CLAUDECODE;

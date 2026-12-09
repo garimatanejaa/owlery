@@ -28,10 +28,10 @@ const SCHEMA = {
 const SYSTEM = `You shorten news for a busy software developer in India who will only glance at one line.
 You get "stories" to shorten, "known" headlines they already have, and the "readerTopics" they follow. For each item in "stories" return:
 - key: the story's key, unchanged.
-- line: at most 12 words and 80 characters. State the actual news with its key number or name, so nobody has to click. Never a question or a teaser.
+- line: at most 12 words and 80 characters. State the actual news with its key number or name, so nobody has to click. Never a question or a teaser. It may be read a day later, so give dates ("Dec 10") and never say today, tomorrow or yesterday. Each story's "published" date tells you which day it means.
 - gist: 2 or 3 short plain sentences in your own words: what happened and why it matters. If the story has no text, return an empty string. Never guess.
 - topics: the one or two that fit best, from: ${TOPICS.map((t) => `${t.id} (${t.about})`).join('; ')}. An empty list if none do.
-- rank: how much it matters to someone who follows that topic. 5 = the biggest news of the day, or directly affects ordinary people's money, work or rights; 4 = important; 3 = worth knowing; 2 = minor; 1 = gossip, viral, shopping, promotional, or one local crime or accident.
+- rank: how much it matters to someone who follows that topic. 5 = the biggest news of the day, or directly affects ordinary people's money, work or rights; 4 = important; 3 = worth knowing; 2 = minor, or a routine daily update such as gold prices or where the Nifty may open; 1 = gossip, viral, shopping, promotional, or one local crime or accident.
 - sameAs: if a "known" headline or an earlier story in the list reports the very same event, its key. Otherwise an empty string. Related is not the same.
 Reply with only JSON: {"stories":[{"key":"n0","line":"...","gist":"...","topics":["india"],"rank":3,"sameAs":""}]}
 Use only facts in the story. Keep "proposed", "may" and "alleged" when the story says so. Leave out sign-ups, sponsors and webinars.
@@ -42,7 +42,7 @@ const promptFor = (stories, known) =>
   JSON.stringify({
     readerTopics: chosenTopics(),
     known: known.map((s, i) => ({ key: `k${i}`, line: s.line })),
-    stories: stories.map((s, i) => ({ key: `n${i}`, source: s.source, title: s.title, text: s.body.slice(0, MAX_TEXT) })),
+    stories: stories.map((s, i) => ({ key: `n${i}`, source: s.source, published: new Date(s.publishedAt).toDateString(), title: s.title, text: s.body.slice(0, MAX_TEXT) })),
   });
 
 // No tools, no plugins, hooks or MCP servers, nothing saved: text in, text out.
