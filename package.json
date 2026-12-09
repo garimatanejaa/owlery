@@ -1,0 +1,27 @@
+{
+  "name": "owlery",
+  "version": "0.1.0",
+  "description": "News headlines at the bottom of Claude Code and Codex, to read while they work.",
+  "keywords": ["news", "rss", "statusline", "claude-code", "codex", "terminal", "cli"],
+  "author": "Garima Taneja",
+  "license": "MIT",
+  "homepage": "https://github.com/garimatanejaa/owlery#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/garimatanejaa/owlery.git"
+  },
+  "bugs": {
+    "url": "https://github.com/garimatanejaa/owlery/issues"
+  },
+  "type": "module",
+  "bin": {
+    "owlery": "bin/owlery.js"
+  },
+  "files": ["bin", "src"],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}
