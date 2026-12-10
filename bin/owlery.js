@@ -13,9 +13,10 @@ import * as render from '../src/render.js';
 import { add, allSources, removeSource, turn } from '../src/sources/registry.js';
 import { read } from '../src/store.js';
 import { chosenTopics, hasChosen, namesOf, parseTopics, saveTopics, TOPICS } from '../src/topics.js';
+import { stablePath } from '../src/stable-path.js';
 import { isWorking, setWorking } from '../src/working.js';
 
-const SCRIPT = fileURLToPath(import.meta.url);
+const SCRIPT = stablePath(fileURLToPath(import.meta.url));
 const SILENT = new Set(['line', 'busy', 'idle']); // run by Claude Code: never show it an error
 const [command, ...rest] = process.argv.slice(2);
 const [argument] = rest;

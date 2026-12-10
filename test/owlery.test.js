@@ -22,6 +22,7 @@ import { askTopics } from '../src/ask-topics.js';
 import { isPublicPage, parseArticle } from '../src/article.js';
 import { currentHeadline, recentStories } from '../src/headline.js';
 import { chosenTopics, hasChosen, parseTopics, saveTopics, TOPICS } from '../src/topics.js';
+import { stablePath } from '../src/stable-path.js';
 import { isWorking, setWorking } from '../src/working.js';
 import { atom, entries, later, now, page, rss, unsafe } from './fixtures.js';
 
@@ -459,4 +460,10 @@ test('README: the Codex steps to add by hand use the real names', () => {
   const [tool] = answerFrom({ id: 1, method: 'tools/list' }).result.tools;
   assert.ok(readme.includes(`pick **${tool.title}**`));
   assert.ok(readme.includes(`codex mcp add ${SERVER} -- owlery codex-footer`));
+});
+
+test('with Homebrew, the saved path survives an upgrade', () => {
+  const inside = 'libexec/lib/node_modules/owlery/bin/owlery.js';
+  assert.equal(stablePath(`/opt/homebrew/Cellar/owlery/0.1.1/${inside}`), `/opt/homebrew/opt/owlery/${inside}`);
+  assert.equal(stablePath('/Users/me/code/owlery/bin/owlery.js'), '/Users/me/code/owlery/bin/owlery.js');
 });

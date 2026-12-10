@@ -20,10 +20,17 @@ You need:
 - Claude Code, signed in, because it shortens the stories
 - for Codex, version 0.171 or newer
 
+With Homebrew:
+
 ```
-git clone https://github.com/garimatanejaa/owlery.git
-cd owlery
-npm install -g .
+brew install garimatanejaa/tap/owlery
+owlery install
+```
+
+Or with npm:
+
+```
+npm install -g owlery
 owlery install
 ```
 
@@ -38,7 +45,7 @@ The first time, it asks what you want to read about. Then it adds itself to your
 | `owlery install` | Adds the news to Claude Code and Codex, whichever you have |
 | `owlery install claude` | Only Claude Code |
 | `owlery install codex` | Only Codex |
-| `owlery uninstall` | Takes it out again |
+| `owlery uninstall` | Takes it out again. Run this before you remove owlery itself |
 
 **Already have a status line in Claude Code?** Keep it. owlery runs yours first and puts the news under it. Your settings are backed up before anything changes.
 
@@ -162,7 +169,7 @@ owlery keeps its data in `~/.owlery`. Before its first change, it copies your se
 
 New to the code? Start with [how owlery works](docs/HLD.md).
 
-There are no dependencies to install. Run the tests with `npm test`.
+There are no dependencies to install. To run your own copy, clone the repo and run `npm install -g .` in it. Run the tests with `npm test`.
 
 | Where | What |
 | --- | --- |

@@ -1,6 +1,6 @@
 {
   "name": "owlery",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "News headlines at the bottom of Claude Code and Codex, to read while they work.",
   "keywords": ["news", "rss", "statusline", "claude-code", "codex", "terminal", "cli"],
   "author": "Garima Taneja",
