@@ -27,10 +27,12 @@ brew install garimatanejaa/tap/owlery
 owlery install
 ```
 
-Or with npm:
+Or from the source:
 
 ```
-npm install -g owlery
+git clone https://github.com/garimatanejaa/owlery.git
+cd owlery
+npm install -g .
 owlery install
 ```
 
