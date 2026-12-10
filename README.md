@@ -96,6 +96,7 @@ Then open Codex, type `/statusline`, choose **Choose a status line provider**, a
 - **Read more.** Type `!owlery more` in Claude Code, or run `owlery more` in any terminal. It shows the details, and a link to every site that reported it.
 - **See the day.** `owlery list` shows today's short list, at most 15 stories.
 - **Change your topics.** Run `owlery topics` whenever you like.
+- **Change how often it looks for news.** It's every 2 hours unless you say otherwise: `owlery every 1h`, `owlery every 45m`, up to 12 hours.
 
 ## Topics
 
@@ -132,11 +133,26 @@ When several sites report the same thing, you see it once, with all of them cred
 
 `owlery add` takes the address of any RSS or Atom feed. You always see stories from feeds you add, whatever your topics. For example, The Hindu's national news is at `https://www.thehindu.com/news/national/feeder/default.rss`.
 
+## What it costs
+
+Claude explains the stories, and that uses your own Claude account:
+
+| How you sign in to Claude Code | What you pay |
+| --- | --- |
+| A Claude plan (Pro, Max, Team) | Nothing extra. It uses a small part of your plan's limits, unless you've gone past them and turned on paid extra usage |
+| An API key | About 2 to 5 cents a day, or roughly $1 a month |
+
+That's an estimate for a full working day, with five topics, the standard 2 hours between refreshes, and Claude Haiku 5.5 at its December 2026 price ($0.10 per million tokens in, $0.50 out). With an older Claude Code that still uses Haiku 4.5, expect about ten times as much.
+
+**See your own number** with `owlery cost`. It adds up what Claude reports for each request.
+
+**To spend less,** choose fewer topics, look less often (`owlery every 4h`), or set `OWLERY_AI=off` to use no Claude at all. Showing headlines is free; only explaining new stories costs anything, and only while Claude Code or Codex is open.
+
 ## How it works
 
-1. Every 30 minutes, while Claude Code or Codex is open, owlery reads the latest few stories from each source in the background.
+1. Every 2 hours, or as often as you choose, while Claude Code or Codex is open, owlery reads the latest few stories from each source in the background.
 2. If a site only sends titles, as Hacker News does, owlery reads the page each title links to, so there's something to explain.
-3. New ones go to Claude Haiku in small batches, through your own `claude` command. It writes a headline, what it is and why it matters, sorts each story by topic, ranks how much it matters and spots repeats. This uses a little of your Claude plan. Claude gets no tools in those requests, so text in a story can't make it do anything.
+3. New ones go to Claude Haiku in small batches, through your own `claude` command. It writes a headline, what it is and why it matters, sorts each story by topic, ranks how much it matters and spots repeats. Claude gets no tools in those requests, so text in a story can't make it do anything.
 4. The footer reads the saved result, so it never waits for the network.
 
 A story that can't be explained is left out, not guessed at. If a site is down, you keep its earlier stories. If Claude isn't available, you see the sites' own headlines, sorted by site rather than by story, and repeats aren't merged.

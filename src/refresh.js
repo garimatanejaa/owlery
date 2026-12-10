@@ -49,6 +49,8 @@ export async function refresh({ sources = activeSources(), get = download, short
 
     // The full text is only needed until it's been shortened.
     const freshById = new Map(fresh.map(({ body, ...s }) => [s.id, s.short ? s : { ...s, body }]));
-    write('stories.json', { attemptedAt: now, errors, stories: all.map((s) => freshById.get(s.id) ?? s) });
+    // One site being down is fine. This is for when there's no news at all, or nobody to explain it.
+    const failed = Boolean(error) || sources.every((s) => errors[s.name]);
+    write('stories.json', { attemptedAt: now, errors, failed, stories: all.map((s) => freshById.get(s.id) ?? s) });
   });
 }

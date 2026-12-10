@@ -23,6 +23,8 @@ import { isPublicPage, parseArticle } from '../src/article.js';
 import { currentHeadline, recentStories } from '../src/headline.js';
 import { chosenTopics, hasChosen, parseTopics, saveTopics, TOPICS } from '../src/topics.js';
 import { stablePath } from '../src/stable-path.js';
+import { costReport, recordCost } from '../src/cost.js';
+import { describeEvery, parseEvery, refreshEvery, saveEvery, waitAfter } from '../src/schedule.js';
 import { isWorking, setWorking } from '../src/working.js';
 import { atom, entries, later, now, page, rss, unsafe } from './fixtures.js';
 
@@ -466,4 +468,37 @@ test('with Homebrew, the saved path survives an upgrade', () => {
   const inside = 'libexec/lib/node_modules/owlery/bin/owlery.js';
   assert.equal(stablePath(`/opt/homebrew/Cellar/owlery/0.1.1/${inside}`), `/opt/homebrew/opt/owlery/${inside}`);
   assert.equal(stablePath('/Users/me/code/owlery/bin/owlery.js'), '/Users/me/code/owlery/bin/owlery.js');
+});
+
+const HOUR = 3600e3;
+
+test('how often: 2 hours by default, set in hours or minutes, within limits', () => {
+  assert.equal(refreshEvery(), 2 * HOUR);
+  for (const [text, hours] of [['1', 1], ['1h', 1], ['4 hours', 4], ['45m', 0.75], ['90 min', 1.5], ['1.5h', 1.5]]) assert.equal(parseEvery(text), hours * HOUR, text);
+  for (const bad of ['', 'often', '5m', '13h', '0', '-2']) assert.throws(() => parseEvery(bad), undefined, bad);
+  saveEvery(HOUR);
+  assert.equal(refreshEvery(), HOUR);
+  write('settings.json', { refreshMinutes: 1 }); // edited by hand to something too short
+  assert.equal(refreshEvery(), 2 * HOUR);
+  assert.deepEqual([0.5, 1, 1.5, 2].map((h) => describeEvery(h * HOUR)), ['30 minutes', 'hour', '1h 30m', '2 hours']);
+});
+
+test('how often: tries again sooner only when there was no news, or Claude failed', async () => {
+  const failedAfter = async (options) => (await refresh({ sources, shorten, now, ...options }), read('stories.json').failed);
+  const down = new Error('HTTP 503');
+  assert.equal(await failedAfter({ get: get(page(entries)) }), false);
+  assert.equal(await failedAfter({ get: get(down) }), false); // only one site is down
+  assert.equal(await failedAfter({ get: get(down, down) }), true);
+  assert.equal(await failedAfter({ get: get(page(entries)), shorten: async (s) => ({ stories: s, error: 'signed out' }) }), true);
+  assert.deepEqual([waitAfter({ failed: true }), waitAfter({ failed: false })], [HOUR / 2, 2 * HOUR]);
+});
+
+test('cost: adds up what Claude reports, by day', async () => {
+  assert.match(costReport(), /Nothing recorded/);
+  const withCost = async (input, task) => JSON.stringify({ ...JSON.parse(reply(input, task)), total_cost_usd: 0.01 });
+  await summarize(fibe, [], withCost); // one request to explain, one to find repeats
+  assert.match(costReport(), /Today +\$0\.02\n/);
+  recordCost(0.06, Date.now() - 24 * HOUR);
+  recordCost(undefined);
+  assert.match(costReport(), /Average per day +\$0\.04 +\(over 2 days/);
 });

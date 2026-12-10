@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { serve } from '../src/codex-server.js';
 import { version } from '../src/download.js';
 import { askTopics } from '../src/ask-topics.js';
+import { costReport } from '../src/cost.js';
 import { currentHeadline, problems, recentStories, today } from '../src/headline.js';
 import claude, { previousStatusLine } from '../src/hosts/claude.js';
 import codex from '../src/hosts/codex.js';
 import { refresh } from '../src/refresh.js';
 import * as render from '../src/render.js';
+import { describeEvery, parseEvery, refreshEvery, saveEvery } from '../src/schedule.js';
 import { add, allSources, removeSource, turn } from '../src/sources/registry.js';
 import { read } from '../src/store.js';
 import { chosenTopics, hasChosen, namesOf, parseTopics, saveTopics, TOPICS } from '../src/topics.js';
@@ -111,6 +113,12 @@ const commands = {
 
 owlery off NAME, owlery on NAME, owlery add FEED-ADDRESS [NAME], owlery remove NAME`),
   topics: changeTopics,
+  every() {
+    if (name) saveEvery(parseEvery(name));
+    console.log(`owlery looks for new stories every ${describeEvery(refreshEvery())}.`);
+    if (!name) console.log('To change it: owlery every 1h');
+  },
+  cost: () => console.log(costReport()),
   on: () => turnSource(true),
   off: () => turnSource(false),
   add: async () => console.log(`Added ${await add(argument, rest.slice(1).join(' '))}. Its stories arrive with the next refresh.`),
@@ -137,6 +145,8 @@ if (!commands[command]) {
   owlery list        today's short list ("owlery more 3" opens number 3)
   owlery topics      choose what you read about, up to 5 topics
   owlery sources     where the news comes from, and how to change it
+  owlery every 2h    how often to look for new stories (2 hours unless you change it)
+  owlery cost        what Claude's part is costing you
   owlery refresh     get new stories now
   owlery uninstall   turn it off`);
 } else {

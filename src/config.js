@@ -5,7 +5,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 export const REST_MS = 3 * MINUTE; // how long a headline stays up when it's your turn
-export const REFRESH_MS = 30 * MINUTE; // how often we look for new stories
 export const LINE_MS = 7_000; // time to read one line of a story
 export const LINE_WIDTH = 90; // a comfortable line. Codex doesn't tell us how wide the window is
 export const LOCK_STALE_MS = 10 * MINUTE;

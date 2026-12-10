@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { LINE_MS, REFRESH_MS, REST_MS } from './config.js';
+import { LINE_MS, REST_MS } from './config.js';
 import { pick, topStories } from './pick.js';
 import { storyLines } from './render.js';
+import { waitAfter } from './schedule.js';
 import { activeSources } from './sources/registry.js';
 import { read, write } from './store.js';
 import { chosenTopics, matches } from './topics.js';
@@ -26,8 +27,8 @@ const readingTime = (story) => LINE_MS * (1 + storyLines(story).length);
  * While an agent is working, stories play one after another. Otherwise one stays put.
  */
 export function currentHeadline(script, { working = false, now = Date.now() } = {}) {
-  const { errors, attemptedAt = 0 } = cache();
-  if (now - attemptedAt > REFRESH_MS) {
+  const { errors, failed, attemptedAt = 0 } = cache();
+  if (now - attemptedAt > waitAfter({ failed })) {
     // Detached, so the screen never waits for the network.
     spawn(process.execPath, [script, 'refresh', '--quiet'], { detached: true, stdio: 'ignore' }).unref();
   }

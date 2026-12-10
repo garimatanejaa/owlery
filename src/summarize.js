@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { AI_BATCH, AI_PARALLEL, AI_TIMEOUT_MS, aiEnabled, home } from './config.js';
+import { recordCost } from './cost.js';
 import { clean } from './text.js';
 import { chosenTopics, TOPICS } from './topics.js';
 
@@ -92,6 +93,7 @@ function askClaude(input, task) {
 
 export function parseReply(out) {
   const reply = JSON.parse(out);
+  recordCost(reply.total_cost_usd);
   if (reply.is_error) throw new Error(clean(reply.result).slice(0, 300));
   if (reply.structured_output) return reply.structured_output;
   const said = reply.result; // may wrap the JSON in a sentence or a code fence
