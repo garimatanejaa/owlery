@@ -17,7 +17,8 @@ export const clean = (s) =>
     .trim();
 
 export const htmlToText = (html) =>
-  clean(decodeEntities(html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')));
+  clean(decodeEntities(html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')))
+    .replace(/ ([.,;:!?])/g, '$1'); // tags leave a gap: "<b>new</b>." becomes "new .".
 
 const charWidth = (ch) => (/\p{Extended_Pictographic}/u.test(ch) ? 2 : /\p{Mark}|‍|️/u.test(ch) ? 0 : 1);
 export const width = (s) => [...s].reduce((n, ch) => n + charWidth(ch), 0);
@@ -34,7 +35,20 @@ export function fit(s, max) {
   return `${out.trimEnd()}…`;
 }
 
-export function wrap(s, max, maxLines) {
+const SENTENCE_END = /(?<=[.!?]["'”’)]?)(?<!\b(?:Rs|Mr|Mrs|Ms|Dr|St|No|vs|Jr|Sr|Dec|Nov|Oct|Sept|Aug|Jan|Feb|[A-Z])\.)\s+(?=["'“‘(]?[\p{Lu}\d₹])/u;
+
+/** As many whole sentences as fit in `max` characters, and always at least the first. */
+export function wholeSentences(s, max) {
+  const [first, ...others] = s.split(SENTENCE_END);
+  let out = first;
+  for (const sentence of others) {
+    if (out.length + 1 + sentence.length > max) break;
+    out += ` ${sentence}`;
+  }
+  return out;
+}
+
+export function wrap(s, max) {
   const lines = [''];
   for (const word of s.split(' ')) {
     const last = lines[lines.length - 1];
@@ -42,7 +56,5 @@ export function wrap(s, max, maxLines) {
     if (width(joined) <= max) lines[lines.length - 1] = joined;
     else lines.push(word);
   }
-  const shown = lines.filter(Boolean).slice(0, maxLines).map((l) => fit(l, max));
-  if (lines.filter(Boolean).length > maxLines) shown.push(fit(`${shown.pop()}…`, max));
-  return shown;
+  return lines.filter(Boolean).map((l) => fit(l, max)); // only a single word wider than the window is cut
 }

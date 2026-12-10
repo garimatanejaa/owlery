@@ -6,7 +6,8 @@ import { read, remove, write } from '../store.js';
 
 const PREVIOUS = 'previous-statusline.json';
 const HOOKS = { UserPromptSubmit: 'busy', Stop: 'idle', StopFailure: 'idle' };
-const isOurs = (command) => /owlery\.js" (line|busy|idle)$/.test(command ?? '');
+// Matches what we write, and "owlery line" added by hand as the README shows.
+const isOurs = (command) => /(^|\/)owlery(\.js")? (line|busy|idle)$/.test(command ?? '');
 
 function readSettings(path) {
   if (!existsSync(path)) return {};

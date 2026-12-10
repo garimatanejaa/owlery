@@ -101,7 +101,11 @@ const commands = {
     const story = n ? stories[n - 1] : stories.find((s) => s.id === read('shown.json', {}).id) ?? stories[0];
     console.log(story ? render.more(story) : 'No story to show. Try: owlery refresh');
   },
-  list: () => console.log(render.list(today()) || 'No stories yet. Try: owlery refresh'),
+  list() {
+    console.log(render.list(today()) || 'No stories yet. Try: owlery refresh');
+    const why = problems().Claude;
+    if (why) console.log(`\nClaude couldn't explain some stories, so they may be missing or in the site's own words.\nReason: ${why}`);
+  },
   sources: () => console.log(`${render.sources(allSources(), recentStories(), problems())}
 
 owlery off NAME, owlery on NAME, owlery add FEED-ADDRESS [NAME], owlery remove NAME`),

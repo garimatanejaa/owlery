@@ -1,3 +1,4 @@
+import { readArticle } from './article.js';
 import { LATEST_PER_SOURCE, MAX_AGE_MS } from './config.js';
 import { download } from './download.js';
 import { activeSources } from './sources/registry.js';
@@ -26,6 +27,15 @@ async function fetchAll(sources, get, now) {
   return { stories, errors };
 }
 
+/** Some sites only send a title, which explains nothing. For those, read the page it links to. */
+async function fillIn(stories, get) {
+  const pages = await Promise.allSettled(stories.map(async (s) => (s.body ? null : readArticle(s.url, get))));
+  return stories.map((s, i) => {
+    const page = pages[i].value; // missing if it couldn't be read: the story is then left out, not guessed at
+    return page ? { ...s, teaser: page.summary, body: page.text } : s;
+  });
+}
+
 export async function refresh({ sources = activeSources(), get = download, shorten = summarize, now = Date.now() } = {}) {
   return withLock('refresh.lock', async () => {
     const cache = read('stories.json', { stories: [] });
@@ -33,7 +43,8 @@ export async function refresh({ sources = activeSources(), get = download, short
 
     const { stories: fetched, errors } = await fetchAll(sources, get, now);
     const all = merge(cache.stories.filter(isRecent(now)), fetched);
-    const { stories: fresh, error } = await shorten(all.filter((s) => !s.short), all.filter((s) => s.short && !s.sameAs));
+    const unread = await fillIn(all.filter((s) => !s.short), get);
+    const { stories: fresh, error } = await shorten(unread, all.filter((s) => s.short && !s.sameAs));
     if (error) errors.Claude = error;
 
     // The full text is only needed until it's been shortened.

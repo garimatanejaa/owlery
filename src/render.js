@@ -1,14 +1,25 @@
 import { LINE_MS, LINE_WIDTH } from './config.js';
-import { fit, width, wrap } from './text.js';
+import { fit, wholeSentences, width, wrap } from './text.js';
 
+const HEADLINE = '\x1b[36m'; // Claude Code greys out plain text
 const DIM = '\x1b[2m';
 const RESET = '\x1b[0m';
+const MAX_SUMMARY = 240;
 const href = (story) => new URL(story.url).href;
 const hasMore = (story) => story.gist && story.gist !== story.line;
 const link = (url, text) => `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`;
 
-/** The story as lines of a comfortable length. Empty if the headline already says it all. */
-export const storyLines = (story) => (hasMore(story) ? wrap(story.gist, LINE_WIDTH, Infinity) : []);
+/** What goes under the headline: what it is, then why it matters. Without Claude, the site's own summary. */
+function explanation(story) {
+  if (story.what) return [story.what, story.why].filter(Boolean);
+  return hasMore(story) ? [wholeSentences(story.gist, MAX_SUMMARY)] : [];
+}
+
+/** The explanation as lines of a comfortable length, or just its first part. */
+export function storyLines(story, { firstPart = false } = {}) {
+  const parts = explanation(story);
+  return (firstPart ? parts.slice(0, 1) : parts).flatMap((part) => wrap(part, LINE_WIDTH));
+}
 
 /** "NDTV", "NDTV, BBC" or "NDTV, BBC +2" */
 function credit({ coverage }) {
@@ -16,14 +27,17 @@ function credit({ coverage }) {
   return names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
 }
 
-/** For Claude Code: a headline, plus the fuller story while the agent is busy. */
+/** For Claude Code: the headline and what it is, plus why it matters while the agent is busy. All in full. */
 export function claudeLines({ story, message }, { columns, working }) {
   if (!story) return [`🦉 ${message}`];
   const max = Math.max(columns - 4, 30); // Claude Code pads each side
-  const tail = ` · ${credit(story)}`;
-  const headline = link(href(story), fit(story.line, max - width('🦉 ') - width(tail)));
-  const details = working && hasMore(story) ? wrap(story.gist, max, 2) : [];
-  return [`🦉 ${headline}${DIM}${tail}${RESET}`, ...details.map((l) => `${DIM}${l}${RESET}`)];
+  const headline = wrap(`🦉 ${story.line}`, max);
+  const source = ` · ${credit(story)}`;
+  const styled = headline.map((l) => link(href(story), `${HEADLINE}${l}${RESET}`));
+  if (width(headline.at(-1)) + width(source) <= max) styled.push(`${styled.pop()}${DIM}${source}${RESET}`);
+  else styled.push(`${DIM}${fit(source.trim(), max)}${RESET}`);
+  const under = explanation(story).slice(0, working ? 2 : 1).flatMap((part) => wrap(part, max));
+  return [...styled, ...under];
 }
 
 /** For Codex: the same thing as the UI tree it draws its footer from. */
@@ -34,17 +48,17 @@ export function codexRows({ story, since, message }, { working, now = Date.now()
     type: 'text',
     children: ['🦉 ', { type: 'link', props: { href: href(story) }, children: [story.line] }, dim([` · ${credit(story)}`])],
   };
-  const lines = storyLines(story);
-  if (!working || !lines.length) return [headline];
+  const lines = storyLines(story, { firstPart: !working });
+  if (!lines.length) return [headline];
   // Codex allows three footer lines in all, so the story plays one line at a time.
   // Its first line stays up twice as long, to leave time for the headline.
-  const turn = Math.floor((now - since) / LINE_MS) - 1;
-  return [headline, dim([lines[Math.min(Math.max(turn, 0), lines.length - 1)]])];
+  const turn = Math.max(Math.floor((now - since) / LINE_MS) - 1, 0);
+  return [headline, dim([lines[working ? Math.min(turn, lines.length - 1) : turn % lines.length]])];
 }
 
 export function more(story) {
   const links = story.coverage.map((c) => `${c.source}: ${href(c)}`).join('\n');
-  return [story.line, hasMore(story) && story.gist, links].filter(Boolean).join('\n\n');
+  return [story.line, hasMore(story) ? story.gist : story.what, links].filter(Boolean).join('\n\n');
 }
 
 export const list = (stories) => stories.map((s, i) => `${String(i + 1).padStart(2)}. ${s.line} (${credit(s)})`).join('\n');

@@ -29,6 +29,7 @@ export const builtin = [
     name: 'Hacker News',
     url: 'https://news.ycombinator.com/rss',
     topics: ['tech'],
-    tidy: (s) => ({ ...s, teaser: '' }), // it's only the word "Comments"
+    // It only sends titles (the summary is the word "Comments"), so owlery reads the linked page.
+    tidy: (s) => ({ ...s, teaser: '', body: '' }),
   }),
 ];

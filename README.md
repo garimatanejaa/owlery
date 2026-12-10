@@ -2,15 +2,13 @@
 
 News headlines at the bottom of Claude Code and Codex, to read while they work. There's no app to open and nothing to catch up on.
 
-When it's your turn, you see one headline and who reported it:
+Every story tells you what it is and why it matters, so you don't need to have heard of it before:
 
-    🦉 Pune Metro fares go up by ₹5 from January 1 · NDTV, Inshorts
+    🦉 Free photo editor Foo can now edit video · Hacker News
+    Foo is an open-source alternative to Photoshop that runs in the browser.
+    You can cut and caption clips without paying for a second app.
 
-While the agent works, the stories play one after another, like a news ticker. Each one stays up long enough to read, then the next comes in:
-
-    🦉 Pune Metro fares go up by ₹5 from January 1 · NDTV, Inshorts
-    Every ticket will cost ₹5 more from January 1, the operator says.
-    Monthly passes stay at the same price.
+While the agent works, stories play one after another, like a news ticker. Each stays up long enough to read. When it's your turn, one story stays still, with just the headline and what it is.
 
 (That's a made-up story.)
 
@@ -29,12 +27,64 @@ npm install -g .
 owlery install
 ```
 
-The first time, it asks what you want to read about. Then it sets up whichever of the two you have. For just one, use `owlery install claude` or `owlery install codex`. Then restart it. `owlery uninstall` turns it off.
+The first time, it asks what you want to read about. Then it adds itself to your status line. Restart Claude Code or Codex, and the news is at the bottom.
+
+## Add it to your status line
+
+### The easy way
+
+| Command | What it does |
+| --- | --- |
+| `owlery install` | Adds the news to Claude Code and Codex, whichever you have |
+| `owlery install claude` | Only Claude Code |
+| `owlery install codex` | Only Codex |
+| `owlery uninstall` | Takes it out again |
+
+**Already have a status line in Claude Code?** Keep it. owlery runs yours first and puts the news under it. Your settings are backed up before anything changes.
+
+### By hand, in Claude Code
+
+Add this to `~/.claude/settings.json`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "owlery line",
+    "refreshInterval": 5
+  },
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "owlery busy", "async": true }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "owlery idle", "async": true }] }],
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "owlery idle", "async": true }] }]
+  }
+}
+```
+
+`statusLine` shows the news. The hooks tell owlery when Claude is working, so stories play one after another only then. If you already have hooks, add these next to them.
+
+**To put the news inside your own status line script**, keep your `statusLine` command, set its `refreshInterval` to 5, add the hooks above, and pass your script's input on to owlery:
+
+```bash
+#!/bin/bash
+input=$(cat)                     # Claude Code sends the session details here
+echo "my own status line"        # whatever you show today
+echo "$input" | owlery line      # the news, underneath
+```
+
+### By hand, in Codex
+
+```
+codex features enable tui_extensions_statusline
+codex mcp add owlery -- owlery codex-footer
+```
+
+Then open Codex, type `/statusline`, choose **Choose a status line provider**, and pick **News headlines**.
 
 ## Use it
 
 - **Glance.** While the agent works, a new story comes up every 15 to 30 seconds. When it's your turn, one headline stays put for 3 minutes. Every open window shows the same one.
-- **Read more.** Type `!owlery more` in Claude Code, or run `owlery more` in any terminal. It shows the story, and a link to every site that reported it.
+- **Read more.** Type `!owlery more` in Claude Code, or run `owlery more` in any terminal. It shows the details, and a link to every site that reported it.
 - **See the day.** `owlery list` shows today's short list, at most 15 stories.
 - **Change your topics.** Run `owlery topics` whenever you like.
 
@@ -76,10 +126,11 @@ When several sites report the same thing, you see it once, with all of them cred
 ## How it works
 
 1. Every 30 minutes, while Claude Code or Codex is open, owlery reads the latest few stories from each source in the background.
-2. New ones go to Claude Haiku in one request, through your own `claude` command. It writes the short version, sorts each story by topic, ranks how much it matters and spots repeats. This uses a little of your Claude plan. Claude gets no tools in that request, so text in a story can't make it do anything.
-3. The footer reads the saved result, so it never waits for the network.
+2. If a site only sends titles, as Hacker News does, owlery reads the page each title links to, so there's something to explain.
+3. New ones go to Claude Haiku in small batches, through your own `claude` command. It writes a headline, what it is and why it matters, sorts each story by topic, ranks how much it matters and spots repeats. This uses a little of your Claude plan. Claude gets no tools in those requests, so text in a story can't make it do anything.
+4. The footer reads the saved result, so it never waits for the network.
 
-If a site is down, you keep its earlier stories. If Claude isn't available, you see the sites' own headlines, sorted by site rather than by story, and repeats aren't merged.
+A story that can't be explained is left out, not guessed at. If a site is down, you keep its earlier stories. If Claude isn't available, you see the sites' own headlines, sorted by site rather than by story, and repeats aren't merged.
 
 Summaries are written by AI and can be wrong. Open the original before you rely on one.
 
@@ -87,7 +138,7 @@ Summaries are written by AI and can be wrong. Open the original before you rely 
 
 | | Claude Code | Codex |
 | --- | --- | --- |
-| Story while working | Two lines at once | One line at a time, because Codex allows three footer lines in all |
+| While working | Headline, what it is and why it matters, all at once | Headline, then the other two one at a time, because Codex allows three footer lines in all |
 | Your existing status line | Kept, with the news under it | The common built-in items are drawn back. If another add-on draws your footer, owlery leaves it alone |
 | How it's connected | Status line, plus hooks that say when a task starts and ends | A small local MCP server. This is an experimental Codex feature, so an update could change it |
 
@@ -103,10 +154,13 @@ owlery keeps its data in `~/.owlery`. Before its first change, it copies your se
 ## If no headline shows up
 
 - Run `owlery refresh`. It names the source or step that failed.
+- If headlines look like the site's own wording, Claude's step failed. `owlery list` says why.
 - **Claude Code:** a project with its own `statusLine` setting overrides this one, and folders you haven't trusted show no status line.
 - **Codex:** open `/statusline`, choose **Choose a status line provider**, then **News headlines**.
 
 ## Working on it
+
+New to the code? Start with [how owlery works](docs/HLD.md).
 
 There are no dependencies to install. Run the tests with `npm test`.
 
@@ -114,7 +168,7 @@ There are no dependencies to install. Run the tests with `npm test`.
 | --- | --- |
 | `src/sources/` | Where news comes from. Built-in sources are in `builtin.js` |
 | `src/topics.js`, `src/ask-topics.js` | The topics, and asking for them |
-| `src/refresh.js`, `src/summarize.js` | Getting stories, then shortening them with Claude |
+| `src/refresh.js`, `src/article.js`, `src/summarize.js` | Getting stories, reading a linked page when needed, then explaining them with Claude |
 | `src/pick.js` | Which stories make the short list, and which one shows now |
 | `src/render.js`, `src/codex-footer.js` | How it looks |
 | `src/hosts/` | Installing into Claude Code and Codex |

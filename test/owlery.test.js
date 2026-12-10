@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { LINE_MS, REST_MS } from '../src/config.js';
-import { footer } from '../src/codex-server.js';
+import { footer, SERVER } from '../src/codex-server.js';
 import claude from '../src/hosts/claude.js';
 import { pick, topStories } from '../src/pick.js';
 import { refresh } from '../src/refresh.js';
-import { claudeLines, codexRows } from '../src/render.js';
+import { claudeLines, storyLines } from '../src/render.js';
 import { builtin } from '../src/sources/builtin.js';
 import inshorts from '../src/sources/inshorts.js';
 import { activeSources, add, allSources, removeSource, turn } from '../src/sources/registry.js';
@@ -19,6 +19,7 @@ import { parseReply, summarize } from '../src/summarize.js';
 import { clean, width } from '../src/text.js';
 import { PassThrough } from 'node:stream';
 import { askTopics } from '../src/ask-topics.js';
+import { isPublicPage, parseArticle } from '../src/article.js';
 import { currentHeadline, recentStories } from '../src/headline.js';
 import { chosenTopics, hasChosen, parseTopics, saveTopics, TOPICS } from '../src/topics.js';
 import { isWorking, setWorking } from '../src/working.js';
@@ -41,9 +42,15 @@ const get = (inshortsPage, finshotsFeed = rss) => async (url) => {
   if (body instanceof Error) throw body;
   return body;
 };
-const reply = (input, change = () => ({})) =>
-  JSON.stringify({ structured_output: { stories: JSON.parse(input).stories.map((s) => ({ key: s.key, line: `Short: ${s.title}`, gist: 'Gist.', topics: ['business'], rank: 4, sameAs: '', ...change(s) })) } });
-const shorten = (s, known) => summarize(s, known, async (input) => reply(input));
+// Stands in for Claude. `change` adjusts each explanation; `repeats` answers the second question.
+const reply = (input, task, { change = () => ({}), repeats = () => [] } = {}) => {
+  const asked = JSON.parse(input);
+  const answer = task.name === 'repeats'
+    ? { repeats: repeats(asked.headlines) }
+    : { stories: asked.stories.map((s) => ({ key: s.key, line: `Short: ${s.title}`, what: 'What.', why: 'Why.', gist: 'Gist.', topics: ['business'], rank: 4, ...change(s) })) };
+  return JSON.stringify({ structured_output: answer });
+};
+const shorten = (s, known) => summarize(s, known, async (input, task) => reply(input, task));
 
 test('finshots: reads the feed and skips roundups', () => {
   const out = finshots.parse(rss);
@@ -98,7 +105,7 @@ test('without Claude, the site wording is used and Claude is tried again later',
 
 const story = (id, rank, source = 'Inshorts') => {
   const url = `https://${source.toLowerCase()}.com/x`;
-  return { id, rank, publishedAt: now, line: id, gist: 'Gist.', topics: ['india'], source, url, coverage: [{ source, url }] };
+  return { id, rank, publishedAt: now, line: id, what: 'What it is.', why: 'Why it matters.', gist: 'The details.', short: true, topics: ['india'], source, url, coverage: [{ source, url }] };
 };
 
 test('pick: holds a headline, moves on, then loops, with fluff left out', () => {
@@ -110,27 +117,38 @@ test('pick: holds a headline, moves on, then loops, with fluff left out', () => 
 
 test('while working, stories play one after another; when it is your turn, one stays put', () => {
   saveTopics(['india']);
-  const long = { ...story('long', 5), gist: 'Plenty of words in this one. '.repeat(8).trim() }; // three lines
-  write('stories.json', { attemptedAt: now + REST_MS, stories: [long, story('short', 4), { ...story('bare', 3), gist: '' }] });
+  const stories = [story('both', 5), { ...story('what', 4), why: '' }, { ...story('plain', 3), what: '', gist: 'plain' }];
+  write('stories.json', { attemptedAt: now + REST_MS, stories });
   const playing = (working) => (t) => currentHeadline('unused', { working, now: now + t * LINE_MS }).story.id;
-  // Each gets one line's time for the headline, plus one for every line of its story.
-  assert.deepEqual([0, 3, 4, 5, 6, 7].map(playing(true)), ['long', 'long', 'short', 'short', 'bare', 'long']);
-  assert.deepEqual([8, 12, 20].map(playing(false)), ['long', 'long', 'long']);
+  // Each gets one line's time for the headline, plus one for every line under it.
+  assert.deepEqual([0, 2, 3, 4, 5, 6].map(playing(true)), ['both', 'both', 'what', 'what', 'plain', 'both']);
+  assert.deepEqual([7, 12, 20].map(playing(false)), ['both', 'both', 'both']);
+});
+
+test('unexplained stories are left out, and raw ones only show when there is nothing better', () => {
+  const ids = (...stories) => topStories(stories, now).map((s) => s.id);
+  const bare = { ...story('Qwen-SVG', 5), what: '', why: '', gist: '' };
+  const raw = { ...story('raw', 5), short: false, what: undefined };
+  assert.deepEqual(ids(bare, raw, story('ok', 3)), ['ok']);
+  assert.deepEqual(ids(bare, raw), ['raw']);
 });
 
 test('terminal escape codes and hidden characters never reach the screen', () => {
   assert.equal(clean('Hi\x1b[31m red\x1b]8;;evil\x07 ‮abc\r\nnext'), 'Hi red ]8;;evil abc next');
 });
 
-test('status line fits the window, with the fuller story only while working', () => {
-  const s = { ...story('x', 3), line: 'A very long headline about something '.repeat(5), gist: 'Plenty of words in this one. '.repeat(20) };
-  const strip = (l) => l.replace(/\x1b\]8;;.*?\x07/g, '').replace(/\x1b\[\d*m/g, '');
+const strip = (l) => l.replace(/\x1b\]8;;.*?\x07/g, '').replace(/\x1b\[\d*m/g, '');
+
+test('status line: everything shows in full, in any window, and nothing is wider than it', () => {
+  const long = (w) => Array.from({ length: 22 }, (_, i) => `${w}${i}`).join(' ');
+  const s = { ...story('x', 3), line: long('headline'), what: long('what'), why: long('why') };
   for (const columns of [50, 80, 120]) {
-    const lines = claudeLines({ story: s }, { columns, working: true }).map(strip);
-    assert.equal(lines.length, 3);
-    for (const l of lines) assert.ok(width(l) <= columns - 4, `${width(l)} > ${columns - 4}`);
-    assert.match(lines[2], /…$/);
-    assert.equal(claudeLines({ story: s }, { columns, working: false }).length, 1);
+    const show = (working) => claudeLines({ story: s }, { columns, working }).map(strip);
+    for (const l of show(true)) assert.ok(width(l) <= columns - 4, `${width(l)} > ${columns - 4}`);
+    const all = show(true).join(' ');
+    for (const part of [s.line, s.what, s.why, '· Inshorts']) assert.ok(all.includes(part), part);
+    assert.ok(!all.includes('…'));
+    assert.ok(show(false).join(' ').includes(s.what) && !show(false).join(' ').includes(s.why));
   }
 });
 
@@ -147,23 +165,29 @@ const codexState = (state) => ({
   thread: { name: null, agent: { state }, model: { display_name: 'gpt', reasoning_level: 'high' }, workspace: { cwd: '/w' }, usage: { context: {} } },
 });
 
-test('codex: keeps the usual footer, and adds the fuller story only while working', () => {
-  const headline = () => ({ story: { ...story('Hello', 4), gist: 'The gist.' }, since: Date.now() });
-  const busy = footer(codexState('working'), headline);
-  assert.equal(busy.children.length, 3);
-  assert.match(JSON.stringify(busy.children[0]), /gpt high.*\/w/);
-  assert.match(JSON.stringify(busy), /The.*gist\./);
-  assert.doesNotMatch(JSON.stringify(footer(codexState('ready'), headline)), /gist/);
+test('codex: keeps the usual footer, and plays what it is, then why it matters', () => {
+  const playing = (state, lines) => {
+    const headline = () => ({ story: story('Hello', 4), since: Date.now() - lines * LINE_MS });
+    return footer(codexState(state), headline).children;
+  };
+  const [usual, headline, under] = playing('working', 0);
+  assert.match(JSON.stringify(usual), /gpt high.*\/w/);
+  assert.match(JSON.stringify(headline), /Hello/);
+  assert.deepEqual(under.children, ['What it is.']);
+  assert.deepEqual(playing('working', 1)[2].children, ['What it is.']); // time for the headline too
+  assert.deepEqual(playing('working', 2)[2].children, ['Why it matters.']);
+  assert.deepEqual(playing('ready', 2)[2].children, ['What it is.']);
 });
 
-test('codex: plays a long story one line at a time, losing no words', () => {
-  const s = { ...story('x', 4), gist: 'One two three four five six seven. '.repeat(8).trim() };
-  const since = 12_345; // always starts from the story's first line, whatever the time
-  const at = (i) => codexRows({ story: s, since }, { working: true, now: since + i * LINE_MS })[1].children[0];
-  const parts = [0, 1, 2, 3, 4].map(at);
-  assert.equal(parts[0], parts[1]); // time for the headline too
-  assert.equal(parts.slice(1, 4).join(' ').slice(0, 200), s.gist.slice(0, 200));
-  assert.ok(parts.every((p) => width(p) <= 90));
+test('a summary from the site ends at the end of a sentence, not in the middle', () => {
+  const first = 'The party has doubts about the pace of adding new voters and has asked for Form 9, the lists of such additions.';
+  const raw = { ...story('x', 4), short: false, what: undefined, gist: `${first} This came after Mr. A. Sharma paid Rs. 500 and said that some people had been left out. ${'And there is a good deal more to say about it. '.repeat(5).trim()}` };
+  const text = storyLines(raw).join(' ');
+  assert.ok(text.startsWith(first) && text.endsWith('left out.'), text);
+  assert.ok(storyLines(raw).every((l) => width(l) <= 90));
+  // One very long sentence is still shown whole.
+  const single = `${'word '.repeat(70).trim()}.`;
+  assert.equal(storyLines({ ...raw, gist: single }).join(' '), single);
 });
 
 test('codex: a news problem never takes the usual footer down', () => {
@@ -208,8 +232,8 @@ test('the real command prints the old status line with the headline under it', (
 
 test('reads Claude replies in either form', () => {
   const stories = [{ key: 'n0', line: 'x', gist: 'y', rank: 3 }];
-  assert.deepEqual(parseReply(JSON.stringify({ structured_output: { stories } })), stories);
-  assert.deepEqual(parseReply(JSON.stringify({ result: '```json\n' + JSON.stringify({ stories }) + '\n```' })), stories);
+  assert.deepEqual(parseReply(JSON.stringify({ structured_output: { stories } })), { stories });
+  assert.deepEqual(parseReply(JSON.stringify({ result: '```json\n' + JSON.stringify({ stories }) + '\n```' })), { stories });
   assert.throws(() => parseReply(JSON.stringify({ is_error: true, result: 'not signed in' })), /not signed in/);
 });
 
@@ -243,20 +267,51 @@ const asked = { teaser: 't', body: 'b', publishedAt: now, plain: { line: 'x', ra
 const fibe = ['Inc42', 'MediaNama', 'NDTV'].map((source) => ({ ...asked, id: source, title: 'Fibe IPO', source, url: `https://${source}.com` }));
 
 test('the same event from several sites becomes one headline that credits them all', async () => {
-  const known = [{ id: 'Inc42', line: 'Fibe IPO' }];
-  const { stories } = await summarize(fibe.slice(1), known, async (input) =>
-    reply(input, ({ key }) => ({ sameAs: key === 'n0' ? 'k0' : 'n0' })));
-  assert.deepEqual(stories.map((s) => s.sameAs), ['Inc42', 'Inc42']); // n1 -> n0 -> the original
-  const [top, ...others] = topStories([{ ...fibe[0], line: 'Fibe IPO', gist: 'G', rank: 4 }, ...stories], now);
+  const known = [{ ...fibe[0], line: 'Fibe IPO', what: 'W', gist: 'G', rank: 4, short: true, topics: ['startups'] }];
+  const { stories } = await summarize(fibe.slice(1), known, async (input, task) =>
+    reply(input, task, { repeats: () => [{ key: 's2', sameAs: 's1' }, { key: 's1', sameAs: 's0' }] }));
+  assert.deepEqual(stories.map((s) => s.sameAs), ['Inc42', 'Inc42']); // s2 -> s1 -> the original
+  const [top, ...others] = topStories([...known, ...stories], now);
   assert.equal(others.length, 0);
   assert.match(claudeLines({ story: top }, { columns: 100, working: false })[0], / · Inc42, MediaNama \+1/);
   // If the first site is turned off, the others' version still shows.
   assert.ok(topStories(stories, now).length > 0);
 });
 
-test('a story can only repeat an earlier one, never itself or a later one', async () => {
-  const { stories } = await summarize(fibe, [], async (input) => reply(input, ({ key }) => ({ sameAs: { n0: 'n1', n1: 'n1', n2: 'zz' }[key] })));
+test('a story can only repeat an earlier one, never itself, a later one or a made-up one', async () => {
+  const pairs = [['s0', 's1'], ['s1', 's1'], ['s2', 'zz'], ['zz', 's0']].map(([key, sameAs]) => ({ key, sameAs }));
+  const { stories } = await summarize(fibe, [], async (input, task) => reply(input, task, { repeats: () => pairs }));
   assert.deepEqual(stories.map((s) => s.sameAs), [null, null, null]);
+});
+
+test('many stories go to Claude in small batches, and one failing only affects its own', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => ({ ...asked, id: `n${i}`, title: `T${i}`, source: 'NDTV', url: 'https://ndtv.com' }));
+  const sizes = [];
+  let running = 0;
+  let most = 0;
+  const { stories, error } = await summarize(many, [], async (input, task) => {
+    if (task.name === 'repeats') return reply(input, task);
+    const batch = JSON.parse(input).stories;
+    sizes.push(batch.length);
+    most = Math.max(most, ++running);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    running--;
+    if (batch[0].title === 'T8') throw new Error('Claude took longer than 2 minutes');
+    return reply(input, task);
+  });
+  assert.deepEqual([sizes, most], [[8, 8, 4], 3]);
+  assert.match(error, /longer than 2 minutes/);
+  assert.deepEqual(stories.map((s) => s.id), many.map((s) => s.id));
+  assert.deepEqual(stories.filter((s) => !s.short).map((s) => s.title), many.slice(8, 16).map((s) => s.title));
+});
+
+test('if only finding repeats fails, the explanations are kept', async () => {
+  const { stories, error } = await summarize(fibe, [], async (input, task) => {
+    if (task.name === 'repeats') throw new Error('busy');
+    return reply(input, task);
+  });
+  assert.equal(error, 'busy');
+  assert.ok(stories.every((s) => s.short && s.what));
 });
 
 test('one busy site cannot fill the short list, unless it is the only one', () => {
@@ -319,7 +374,7 @@ test('the real claude call: no tools, no nested-session marker, story text on st
   const bin = join(dir, 'bin');
   mkdirSync(bin);
   mkdirSync(process.env.OWLERY_HOME);
-  const answer = JSON.stringify({ structured_output: { stories: [{ key: 'n0', line: 'L', gist: '', topics: [], rank: 9, sameAs: '' }] } });
+  const answer = JSON.stringify({ structured_output: { stories: [{ key: 'n0', line: 'L', what: '', why: '', gist: '', topics: [], rank: 9 }] } });
   const script = `#!${process.execPath}
 const { writeFileSync, readFileSync } = require('node:fs');
 writeFileSync(${JSON.stringify(join(dir, 'call.json'))}, JSON.stringify({ args: process.argv.slice(2), nested: process.env.CLAUDECODE ?? null, input: readFileSync(0, 'utf8') }));
@@ -342,4 +397,66 @@ console.log(${JSON.stringify(answer)});`;
     if (CLAUDECODE === undefined) delete process.env.CLAUDECODE;
     else process.env.CLAUDECODE = CLAUDECODE;
   }
+});
+
+const article = `<head><title>x</title><meta name="viewport" content="no"><meta property='og:description' content='A free editor for photos &amp; video.'></head>
+<nav><p>Sign in</p></nav><article><ul><li>Tag one</li><li>Tag two</li></ul><p>Foo can now <b>edit video</b>.</p><script>bad()</script></article><footer><p>Cookies</p></footer>`;
+
+test('articles: reads the description and the main part, not menus, tags or footers', () => {
+  assert.deepEqual(parseArticle(article), {
+    summary: 'A free editor for photos & video.',
+    text: 'A free editor for photos & video. Foo can now edit video.',
+  });
+  assert.deepEqual(parseArticle('<p>Just this.</p>'), { summary: '', text: 'Just this.' });
+});
+
+test('articles: never opens an address on this computer or a private network', () => {
+  for (const url of ['http://localhost:3000/', 'http://127.0.0.1/', 'http://2130706433/', 'http://[::1]/', 'http://192.168.1.1/admin', 'https://printer.local/', 'https://wiki/', 'ftp://example.com/']) {
+    assert.equal(isPublicPage(url), false, url);
+  }
+  assert.equal(isPublicPage('https://example.com/a'), true);
+});
+
+test('refresh: when a site only sends titles, the linked page is read; others are not', async () => {
+  const hackerNews = builtin.find((s) => s.name === 'Hacker News');
+  const item = (title, link) => `<item><title>${title}</title><link>${link}</link><pubDate>Wed, 09 Dec 2026 10:00:00 GMT</pubDate><description><![CDATA[<a href="https://x.com">Comments</a>]]></description></item>`;
+  const list = `<rss>${item('Foo 2.0', 'https://example.com/foo')}${item('Gone', 'https://example.com/gone')}${item('Router', 'http://192.168.1.1/')}</rss>`;
+  const opened = [];
+  const fetchPage = async (url) => {
+    opened.push(url);
+    if (url === hackerNews.url) return list;
+    if (url === finshots.url) return rss;
+    if (url.endsWith('/foo')) return article;
+    throw new Error('HTTP 404');
+  };
+  let sent;
+  const spy = (stories) => ((sent = stories), shorten(stories, []));
+  await refresh({ sources: [finshots, hackerNews], get: fetchPage, shorten: spy, now });
+  assert.deepEqual(opened.sort(), [finshots.url, hackerNews.url, 'https://example.com/foo', 'https://example.com/gone'].sort());
+  const textOf = (title) => sent.find((s) => s.title === title).body;
+  assert.match(textOf('Foo 2.0'), /can now edit video/);
+  assert.equal(textOf('Gone'), '');
+});
+
+const answerFrom = (request) =>
+  JSON.parse(execFileSync(process.execPath, [BIN, 'codex-footer'], { input: `${JSON.stringify({ jsonrpc: '2.0', ...request })}\n` }));
+const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+
+test('README: the Claude Code settings to add by hand work, and install takes them over cleanly', () => {
+  const byHand = JSON.parse(readme.match(/```json\n([\s\S]*?)```/)[1]);
+  writeFileSync(settingsFile(), JSON.stringify({ model: 'opus', ...byHand }));
+  install(BIN);
+  const after = JSON.parse(readFileSync(settingsFile()));
+  // The same events and options, each once, so the news doesn't show twice.
+  const shape = ({ statusLine, hooks }) => [statusLine.refreshInterval, Object.entries(hooks).map(([event, groups]) => [event, groups.map((g) => g.hooks.map((h) => [h.command.split(' ').at(-1), h.async]))])];
+  assert.deepEqual(shape(after), shape(byHand));
+  assert.equal(read('previous-statusline.json', null), null);
+  uninstall();
+  assert.deepEqual(JSON.parse(readFileSync(settingsFile())), { model: 'opus' });
+});
+
+test('README: the Codex steps to add by hand use the real names', () => {
+  const [tool] = answerFrom({ id: 1, method: 'tools/list' }).result.tools;
+  assert.ok(readme.includes(`pick **${tool.title}**`));
+  assert.ok(readme.includes(`codex mcp add ${SERVER} -- owlery codex-footer`));
 });

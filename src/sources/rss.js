@@ -48,13 +48,15 @@ export function parseFeed(xml) {
 
 export const feedTitle = (xml) => plainText(tag(xml.split(/<(?:item|entry)[\s>]/)[0], 'title'));
 
+const MAX_FEED_TEXT = 1500; // enough to explain a story
+
 /** Makes a source from a feed. `tidy` can adjust or drop (return null) each entry. */
 export const feed = ({ name, url, topics = [], tidy = (s) => s }) => ({
   name,
   url,
   topics,
   parse: (xml) =>
-    parseFeed(xml).map(tidy).filter(Boolean).map(({ url: link, title, teaser, body = teaser, publishedAt, rank = 3, line = title }) => ({
+    parseFeed(xml).map(tidy).filter(Boolean).map(({ url: link, title, teaser, fullText, body = fullText.slice(0, MAX_FEED_TEXT) || teaser, publishedAt, rank = 3, line = title }) => ({
       id: link, source: name, url: link, title, teaser, body, publishedAt, plain: { line, rank, topics },
     })),
 });
