@@ -94,7 +94,7 @@ Then open Codex, type `/statusline`, choose **Choose a status line provider**, a
 
 - **Glance.** While the agent works, a new story comes up every 15 to 30 seconds. When it's your turn, one headline stays put for 3 minutes. Every open window shows the same one.
 - **Read more.** Type `!owlery more` in Claude Code, or run `owlery more` in any terminal. It shows the details, and a link to every site that reported it.
-- **See the day.** `owlery list` shows today's short list, at most 15 stories.
+- **See the day.** `owlery list` shows today's short list, at most 60 stories.
 - **Change your topics.** Run `owlery topics` whenever you like.
 - **Change how often it looks for news.** It's every 2 hours unless you say otherwise: `owlery every 1h`, `owlery every 45m`, up to 12 hours.
 

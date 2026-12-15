@@ -318,10 +318,10 @@ test('if only finding repeats fails, the explanations are kept', async () => {
 });
 
 test('one busy site cannot fill the short list, unless it is the only one', () => {
-  const many = Array.from({ length: 20 }, (_, i) => story(`n${i}`, 5, 'NDTV'));
+  const many = Array.from({ length: 80 }, (_, i) => story(`n${i}`, 5, 'NDTV'));
   const others = ['BBC', 'Inc42', 'MediaNama'].map((site) => story(site, 2, site));
-  assert.equal(topStories([...many, ...others], now).filter((s) => s.source === 'NDTV').length, 4);
-  assert.equal(topStories(many, now).length, 15);
+  assert.equal(topStories([...many, ...others], now).filter((s) => s.source === 'NDTV').length, 15);
+  assert.equal(topStories(many, now).length, 60);
 });
 
 test('topics: accepts numbers or names, and explains what is wrong', () => {

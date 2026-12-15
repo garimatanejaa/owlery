@@ -16,7 +16,7 @@ flowchart TB
   end
   subgraph show [Showing the news: every few seconds]
     direction LR
-    picker[Picker<br/>a list of 15 at most] --> cc[Claude Code<br/>status line]
+    picker[Picker<br/>a list of 60 at most] --> cc[Claude Code<br/>status line]
     picker --> codex[Codex<br/>footer]
   end
   claude -- explained stories --> file[(stories.json)]
@@ -35,7 +35,7 @@ Take a story that Hacker News lists as just "Qwen-SVG":
 5. **Filter.** A story that can't be explained, or is ranked 1 (gossip, ads, a single local crime), is never shown.
 6. **Merge repeats.** Claude compares the headlines. If several sites report the same event, you see it once, with all of them credited.
 7. **Save.** The result goes into `stories.json`.
-8. **Choose.** The picker keeps the 15 best, most important first, and shares the places out so one busy site can't fill the list.
+8. **Choose.** The picker keeps the 60 best, most important first, and shares the places out so one busy site can't fill the list.
 9. **Show.** While the agent works, a new story comes up every 15 to 30 seconds. When it's your turn, one stays still.
 
 ## When Claude's step fails
