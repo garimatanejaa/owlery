@@ -27,6 +27,13 @@ brew install garimatanejaa/tap/owlery
 owlery install
 ```
 
+Or with npm:
+
+```
+npm install -g @garimatanejaa/owlery
+owlery install
+```
+
 Or from the source:
 
 ```

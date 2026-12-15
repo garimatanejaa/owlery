@@ -1,5 +1,5 @@
 {
-  "name": "owlery",
+  "name": "@garimatanejaa/owlery",
   "version": "0.2.1",
   "description": "News headlines at the bottom of Claude Code and Codex, to read while they work.",
   "keywords": ["news", "rss", "statusline", "claude-code", "codex", "terminal", "cli"],
@@ -14,6 +14,7 @@
     "url": "https://github.com/garimatanejaa/owlery/issues"
   },
   "type": "module",
+  "publishConfig": { "access": "public" },
   "bin": {
     "owlery": "bin/owlery.js"
   },

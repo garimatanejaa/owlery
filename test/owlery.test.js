@@ -355,13 +355,15 @@ test('topics: stories outside them are hidden, and come back when chosen again',
 async function answering(...lines) {
   const input = new PassThrough();
   const output = new PassThrough();
+  let said = '';
+  output.on('data', (chunk) => (said += chunk));
   const result = askTopics(input, output);
   for (const line of lines) {
     await new Promise((r) => setTimeout(r, 10));
     if (line === null) input.end();
     else input.write(`${line}\n`);
   }
-  return { topics: await result, said: String(output.read()) };
+  return { topics: await result, said };
 }
 
 test('asking for topics: asks again after a mistake, Enter keeps the current ones, leaving changes nothing', async () => {
